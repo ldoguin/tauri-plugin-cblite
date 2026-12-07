@@ -55,7 +55,7 @@ fn aggregates_and_boolean_filters_work_on_device() {
     )
     .expect("create summary query");
     let mut results = query.execute().expect("execute summary query");
-    let row = results.next().expect("expected a summary row");
+    let row = results.next_row().expect("expected a summary row");
     assert_eq!(row.get(0).as_i64_or_0(), 4, "COUNT(*)");
     assert_eq!(row.get(1).as_f64_or_0(), 20.0, "SUM(price)");
     assert_eq!(row.get(2).as_f64_or_0(), 5.0, "AVG(price)");
@@ -69,7 +69,7 @@ fn aggregates_and_boolean_filters_work_on_device() {
     )
     .expect("create offline query");
     let mut results = query.execute().expect("execute offline query");
-    let row = results.next().expect("expected an offline row");
+    let row = results.next_row().expect("expected an offline row");
     assert_eq!(row.get(0).as_i64_or_0(), 2, "COUNT(*) where capturedOffline");
     assert_eq!(row.get(1).as_f64_or_0(), 6.0, "SUM(price) where capturedOffline");
 }
@@ -95,7 +95,7 @@ fn a_bound_parameter_narrows_an_aggregate_to_one_device() {
     save(&mut coll, "a2", 6.00, true, "lane-1");
     save(&mut coll, "b1", 99.00, false, "lane-2");
 
-    let query = Query::new(
+    let mut query = Query::new(
         &db,
         QueryLanguage::N1QL,
         "SELECT COUNT(*) AS sales, SUM(price) AS revenue FROM _default WHERE lane = $lane",
@@ -107,13 +107,13 @@ fn a_bound_parameter_narrows_an_aggregate_to_one_device() {
     query.set_parameters(&params);
 
     let mut results = query.execute().expect("execute parameterised query");
-    let row = results.next().expect("expected a row");
+    let row = results.next_row().expect("expected a row");
     assert_eq!(row.get(0).as_i64_or_0(), 2, "only this lane's sales");
     assert_eq!(row.get(1).as_f64_or_0(), 10.0, "peer's 99.00 must not be counted");
 
     // And the same parameter combined with the boolean subset filter, which is
     // the shape the offline-captured KPI actually uses.
-    let query = Query::new(
+    let mut query = Query::new(
         &db,
         QueryLanguage::N1QL,
         "SELECT COUNT(*) AS sales, SUM(price) AS revenue \
@@ -125,7 +125,7 @@ fn a_bound_parameter_narrows_an_aggregate_to_one_device() {
     query.set_parameters(&params);
 
     let mut results = query.execute().expect("execute combined query");
-    let row = results.next().expect("expected a row");
+    let row = results.next_row().expect("expected a row");
     assert_eq!(row.get(0).as_i64_or_0(), 1);
     assert_eq!(row.get(1).as_f64_or_0(), 6.0);
 }

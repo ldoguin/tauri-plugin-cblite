@@ -64,7 +64,7 @@ fn non_lazy_vector_index_matches_create_vector_index_command() {
     )
     .expect("create query");
     let mut results = query.execute().expect("execute query");
-    let row = results.next().expect("expected at least one result row");
+    let row = results.next_row().expect("expected at least one result row");
     let id = row.get(0).as_string().unwrap_or_default().to_string();
     assert_eq!(id, "doc_0", "nearest neighbour to [1,0,0,0] should be doc_0");
 }

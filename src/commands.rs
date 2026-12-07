@@ -458,6 +458,9 @@ pub async fn start_replication<R: Runtime>(
     let mut headers = std::collections::HashMap::new();
     headers.insert("Accept".to_string(), "application/json".to_string());
     
+    // The legacy top-level fields (database, channels, document_ids) are deprecated in
+    // favour of per-collection settings, which is what `collections` below uses.
+    #[allow(deprecated)]
     let config = ReplicatorConfiguration {
         database: None,
         endpoint,
@@ -598,7 +601,7 @@ pub async fn execute_query<R: Runtime>(
 
     log::debug!("[execute_query] lang={language} query={query_str:?}");
 
-    let query = Query::new(&plugin_state.db, lang, &query_str)
+    let mut query = Query::new(&plugin_state.db, lang, &query_str)
         .map_err(|e| { log::error!("[execute_query] compile error: {e}"); e.to_string() })?;
 
     if let Some(explain) = query.explain().ok() {
@@ -619,10 +622,10 @@ pub async fn execute_query<R: Runtime>(
         query.set_parameters(&params);
     }
 
-    let result_set = query.execute()
+    let mut result_set = query.execute()
         .map_err(|e| { log::error!("[execute_query] execute error: {e}"); e.to_string() })?;
     let mut rows: Vec<serde_json::Value> = Vec::new();
-    for row in result_set {
+    while let Some(row) = result_set.next_row() {
         let json_str = row.as_dict().to_json();
         log::debug!("[execute_query] row: {json_str}");
         match serde_json::from_str(&json_str) {
@@ -642,17 +645,19 @@ pub async fn save_blob<R: Runtime>(
     content_type: String,
 ) -> Result<String, String> {
     use base64::{Engine, engine::general_purpose};
-    use couchbase_lite::Blob;
 
     let data = general_purpose::STANDARD
         .decode(&data_b64)
         .map_err(|e| format!("base64 decode error: {e}"))?;
 
-    let mut guard = state.lock().map_err(|e| e.to_string())?;
-    let plugin_state = guard.as_mut().ok_or("Database not open")?;
+    let guard = state.lock().map_err(|e| e.to_string())?;
+    let plugin_state = guard.as_ref().ok_or("Database not open")?;
 
-    let mut blob = Blob::new_from_data(&data, &content_type);
-    blob.save_to_database(&plugin_state.db).map_err(|e| e.to_string())
+    let blob_ref = plugin_state
+        .db
+        .create_blob(&data, &content_type)
+        .map_err(|e| e.to_string())?;
+    Ok(blob_ref.digest().to_owned())
 }
 
 #[tauri::command]
